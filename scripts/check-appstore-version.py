@@ -157,9 +157,11 @@ def main():
         "IOS": "com.jsonbeautify.desktop.appstore.ios",
     }.get(platform)
     if EXPECTED_BUNDLE_ID:
-        # 与 altool 实际使用的查询格式一致: bundleId 精确匹配带双引号
+        # filter 精确匹配用裸值。不要用 altool 日志里那种带双引号的写法——
+        # 那是 altool 内部做过 URL 编码的形式;裸拼到 URL 上会被 Daiquiri
+        # 当成字面引号, 报 PARAMETER_ERROR (x-daiquiri-original-uri)。
         apps_resp = api_get(
-            f'/v1/apps?filter[bundleId]="{EXPECTED_BUNDLE_ID}"&limit=10',
+            f"/v1/apps?filter[bundleId]={EXPECTED_BUNDLE_ID}&limit=10",
             jwt,
         )
         apps = apps_resp.get("data", [])
