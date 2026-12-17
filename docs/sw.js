@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hush-json-v1.5.87';
+const CACHE_NAME = 'hush-json-v1.5.88';
 const urlsToCache = [
   './',
   './index.html',
