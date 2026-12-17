@@ -152,6 +152,11 @@ jobs:
     if: github.ref_name == 'appstore' || startsWith(github.ref, 'refs/tags/')
     needs: [version-gate]
     runs-on: macos-latest
+    # 防止并发 run 抢占导致 job 在排队阶段被 cancelled (v1.5.87 即此症状:
+    # 0 步执行、无日志、deployment=error)。与 ios job 对齐, cancel-in-progress: false。
+    concurrency:
+      group: macos-appstore-build-${{ github.ref }}
+      cancel-in-progress: false
     environment:
       name: appstore
     # job 级只保留"是否已配置"的布尔标记：secrets 上下文在 step 级 if 中不可用，
@@ -383,6 +388,8 @@ jobs:
             --verbose
 
           echo "✓ PKG uploaded to App Store Connect"
+          echo "::notice::PKG build 已上传到 App Store Connect。下面的自动提审为独立后续步骤;"
+          echo "::notice::若 Apple 摄取延迟导致提审超时,构建本身已上传成功,可在 ASC 后台手动提审。"
 
       - name: Install cryptography (pinned)
         if: env.HAS_APP_STORE_CONNECT_API_KEY == 'true' && env.HAS_APPLE_INSTALLER_CERTIFICATE == 'true'
@@ -395,6 +402,10 @@ jobs:
           "$RUNNER_TEMP/appstore-venv/bin/python" -m pip install "cryptography==50.0.1" -q
 
       - name: Submit for review
+        # 上传与提审解耦: altool 上传成功即视为发布产物已就位。Apple 摄取延迟,
+        # 构建可能要几十分钟才在 ASC 可见,提审脚本等待超时不应让整个上传 job 判失败。
+        # 改为非阻断: 失败只告警,构建仍可按建议到 ASC 后台手动提审。
+        continue-on-error: true
         if: env.HAS_APP_STORE_CONNECT_API_KEY == 'true' && env.HAS_APPLE_INSTALLER_CERTIFICATE == 'true'
         env:
           APP_STORE_CONNECT_ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER }}

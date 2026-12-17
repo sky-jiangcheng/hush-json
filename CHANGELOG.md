@@ -10,6 +10,17 @@
 
 ---
 
+## [1.5.88] - 2026-12-17
+
+### Fixed
+- Mac App Store 上传链路修复:提交前置新增 App ID 指向核对——按 bundleId 反查 ASC 真实 app,与 `APP_STORE_CONNECT_APP_ID_MAC` 不一致即 fail fast 并打印正确 ID,避免"altool 上传成功却查不到构建"时白等 25-40 分钟(v1.5.82~v1.5.87 持续症状)
+- `macos-appstore` job 增加 `concurrency` (`cancel-in-progress: false`),防止并发 run 抢占导致 job 在排队阶段被 cancelled(v1.5.87 症状:0 步执行、无日志、deployment=error)
+
+### Changed
+- 自动提审步骤改为非阻断 (`continue-on-error: true`):构建上传到 ASC 即视为产物就位,Apple 摄取延迟导致的提审超时不再让整个上传 job 判失败,可在 ASC 后台手动提审
+
+---
+
 ## [appstore] - 2026-07-04
 
 ### Added

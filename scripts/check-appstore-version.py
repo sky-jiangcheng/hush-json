@@ -148,6 +148,45 @@ def main():
     print(f"[DIAG] JWT payload iss={pld.get('iss')[:8]}... exp-iat={pld.get('exp',0)-pld.get('iat',0)}s")
     # ---- 诊断结束 ----
 
+    # ---- App ID 指向核对 (定位"上传成功但 ASC 查不到构建"的根因) ----
+    # altool 上传时按 bundleId 自动找到 app；而提交/查询脚本用的是 numeric App ID。
+    # 两者若指向不同 app, 就会出现"上传成功却查不到构建"。构建前先反查核对,
+    # 不一致立即失败并打印正确 ID, 避免白等 25-40 分钟还一头雾水。
+    EXPECTED_BUNDLE_ID = {
+        "MAC_OS": "com.jsonbeautify.desktop.appstore",
+        "IOS": "com.jsonbeautify.desktop.appstore.ios",
+    }.get(platform)
+    if EXPECTED_BUNDLE_ID:
+        # 与 altool 实际使用的查询格式一致: bundleId 精确匹配带双引号
+        apps_resp = api_get(
+            f'/v1/apps?filter[bundleId]="{EXPECTED_BUNDLE_ID}"&limit=10',
+            jwt,
+        )
+        apps = apps_resp.get("data", [])
+        if not apps:
+            print(
+                f"\nERROR: ASC 中找不到 bundleId={EXPECTED_BUNDLE_ID} 的 app。\n"
+                f"  altool 上传会因此落到错误的 app 或被拒。请确认该 bundle id 已在 ASC 注册。"
+            )
+            sys.exit(2)
+        real_ids = [a.get("id") for a in apps]
+        names = [a.get("attributes", {}).get("name") for a in apps]
+        print(f"[DIAG] ASC 按 bundleId={EXPECTED_BUNDLE_ID} 查到 app: "
+              f"ids={real_ids} names={names}")
+        if app_id not in real_ids:
+            print(
+                f"\n❌ App ID 指向错误! 配置的 APP_STORE_CONNECT_APP_ID={app_id}, "
+                f"但 bundleId={EXPECTED_BUNDLE_ID} 实际属于 app id={real_ids[0]}。\n"
+                f"  这是\"上传成功却查不到构建\"的典型根因: altool 传到真实 app, "
+                f"脚本却去查了另一个 app 的 build 列表。\n"
+                f"  修复: 把 GitHub Environment 'appstore' 里的 "
+                f"{'APP_STORE_CONNECT_APP_ID_MAC' if platform == 'MAC_OS' else 'APP_STORE_CONNECT_APP_ID_IOS'} "
+                f"改为 {real_ids[0]} 后重跑。"
+            )
+            sys.exit(2)
+        print(f"✅ App ID 指向正确 (app id={app_id} ↔ bundleId={EXPECTED_BUNDLE_ID})。")
+    # ---- App ID 核对结束 ----
+
     # 1. 检查 marketing version (appStoreVersions) 是否已存在
     resp = api_get(
         f"/v1/apps/{app_id}/appStoreVersions"
